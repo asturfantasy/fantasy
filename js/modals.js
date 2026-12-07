@@ -210,7 +210,108 @@ function mostrarDesglose(j) {
     ? items.map(item => '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)"><span style="font-family:var(--font-body);font-size:13px;color:var(--text-muted)">' + item.label + '</span><span style="font-family:var(--font-display);font-weight:700;font-size:15px;color:' + (item.pts >= 0 ? 'var(--neon)' : 'var(--red)') + '">' + (item.pts > 0 ? '+' : '') + item.pts + '</span></div>').join('') +
       '<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;margin-top:4px"><span style="font-family:var(--font-display);font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--text)">Total</span><span style="font-family:var(--font-display);font-weight:700;font-size:24px;color:var(--neon)">' + j.total_jornada + '</span></div>'
     : '<div style="text-align:center;padding:20px;color:var(--text-muted)">Sin puntuación esta jornada</div>';
+    window._fichaJugador = j;
+    if (items.length && j.posicion !== 'ENT') {
+      const btn = document.createElement('button');
+      btn.innerHTML = '<i class="ti ti-share"></i> Compartir ficha';
+      btn.style.cssText = 'width:100%;margin-top:12px;padding:10px;background:var(--green-brand);color:white;border:none;border-radius:10px;font-family:var(--font-display);font-weight:700;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px';
+      btn.onclick = compartirFichaJugador;
+      content.appendChild(btn);
+    }
   modal.classList.add('open');
+}
+
+async function compartirFichaJugador() {
+  const j = window._fichaJugador;
+  const p = window._partidoData;
+  if (!j || !p) return;
+
+  const pts = j.total_jornada || 0;
+  const esNegativo = pts < 0;
+  const mins = j.minutos || 0;
+  const jugo = mins > 0;
+  const esLocal = j.club === p.localAbrev;
+  const rival = esLocal ? p.visitanteAbrev : p.localAbrev;
+  const marcador = (p.resultadoLocal != null && p.resultadoVisitante != null)
+    ? ' (' + p.resultadoLocal + '-' + p.resultadoVisitante + ')' : '';
+  const nota = Math.max(0, Math.min(4, parseInt(j.lne, 10) || 0));
+  const estrellas = [1, 2, 3, 4].map(n =>
+    '<span style="color:' + (n <= nota ? '#e3b341' : '#4a5e58') + '">' + (n <= nota ? '★' : '☆') + '</span>').join('');
+
+  const goles = (j.gol || 0) + (j.penalti_marcado || 0);
+  const asist = j.asistencia || 0;
+  const puertaCero = !!j.puerta_cero && mins >= 60;
+  const pos = j.posicion;
+
+  // Recuadros: [etiqueta, valor, tamaño]. Solo salen los que aportan algo.
+  const cajas = [['MINS', mins, 20]];
+  if (goles > 0) cajas.push(['GOLES', goles, 20]);
+  if (asist > 0) cajas.push(['ASIST.', asist, 20]);
+  cajas.push(['LA MINA', estrellas, 15]);
+  const muestraPC = puertaCero && (
+    pos === 'POR' ||
+    (pos === 'DEF' && asist === 0) ||
+    (pos === 'MED' && goles === 0 && asist === 0));
+  if (muestraPC) cajas.push(['PUERTA A 0', '🔒', 20]);
+  const iconosTarjeta = '🟥'.repeat(j.roja || 0) + '🟨🟨'.repeat(j.doble_amarilla || 0) + '🟨'.repeat(j.amarilla || 0);
+  if (iconosTarjeta) cajas.push(['TARJETAS', iconosTarjeta, 15]);
+
+  const caja = ([etiqueta, valor, tam]) =>
+    '<div style="background:#243028;border:1px solid rgba(255,255,255,0.07);border-radius:10px;padding:10px 2px;text-align:center">' +
+      '<div style="font-size:9px;color:#7a9088;letter-spacing:0.5px;margin-bottom:6px;white-space:nowrap">' + etiqueta + '</div>' +
+      '<div style="font-size:' + tam + 'px;font-weight:800;color:white;line-height:1">' + (jugo ? valor : '–') + '</div>' +
+    '</div>';
+
+  const tarjeta = document.createElement('div');
+  tarjeta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;width:360px;background:#111816;border-radius:16px;overflow:hidden;font-family:Space Grotesk,sans-serif;padding:20px;border:1px solid rgba(76,217,123,0.2)';
+
+  tarjeta.innerHTML =
+    '<div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">' +
+      '<img src="https://rtmclmqzasktshlzwcyn.supabase.co/storage/v1/object/public/clubes/logo_asturfantasy_redondo.png" width="24" height="24" style="border-radius:6px">' +
+      '<span style="color:white;font-weight:700;font-size:13px">Astur<span style="color:#4cd97b">Fantasy</span></span>' +
+    '</div>' +
+    '<div style="display:flex;align-items:center;gap:14px;margin-bottom:12px;padding-bottom:12px;border-bottom:2px solid #4cd97b">' +
+      '<div style="width:84px;height:84px;border-radius:50%;background:#243028;border:2px solid rgba(76,217,123,0.3);overflow:hidden;flex-shrink:0;display:flex;align-items:center;justify-content:center;color:#7a9088;font-size:22px">' +
+        (j.foto_url ? '<img src="' + j.foto_url + '" width="84" height="84" style="object-fit:cover;border-radius:50%">' : j.nombre.substring(0, 2).toUpperCase()) +
+      '</div>' +
+      '<div style="flex:1;min-width:0">' +
+        '<div style="font-size:22px;font-weight:800;color:white;line-height:1.1;margin-bottom:8px">' + j.nombre + '</div>' +
+        '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;font-size:12px;color:#7a9088">' +
+          '<span style="display:flex;align-items:center;gap:5px">' +
+            (j.escudo_url ? '<img src="' + j.escudo_url + '" width="16" height="16" style="object-fit:contain">' : '') +
+            '<span style="font-weight:700;color:#4cd97b">' + j.club + '</span><span>· J' + p.jornada + '</span>' +
+          '</span>' +
+          '<span>' + (esLocal ? '🏠' : '✈️') + ' vs ' + rival + marcador + '</span>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div style="background:#243028;border:1px solid ' + (esNegativo ? 'rgba(240,94,94,0.4)' : 'rgba(76,217,123,0.3)') + ';border-radius:14px;padding:16px 8px;text-align:center;margin-bottom:12px;padding-bottom:16px">' +
+      '<div style="font-size:44px;font-weight:800;line-height:1;color:' + (esNegativo ? '#f05e5e' : '#4cd97b') + '">' + pts + '</div>' +
+      '<div style="font-size:11px;letter-spacing:3px;color:#7a9088;margin-top:8px">' + (Math.abs(pts) === 1 ? 'PUNTO' : 'PUNTOS') + '</div>' +
+    '</div>' +
+    '<div style="border-top:1px solid rgba(255,255,255,0.12);padding-top:12px;display:grid;grid-template-columns:repeat(' + Math.min(cajas.length, 4) + ',1fr);gap:8px">' +
+      cajas.map(caja).join('') +
+    '</div>' +
+    '<div style="margin-top:14px;text-align:center;font-size:10px;color:#4a5e58">asturfantasy.com</div>';
+
+  document.body.appendChild(tarjeta);
+  try {
+    const canvas = await html2canvas(tarjeta, { backgroundColor: '#111816', scale: 2, useCORS: true });
+    document.body.removeChild(tarjeta);
+    canvas.toBlob(async blob => {
+      const file = new File([blob], j.nombre + '_J' + p.jornada + '.png', { type: 'image/png' });
+      if (navigator.share && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: j.nombre + ' · AsturFantasy' });
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = j.nombre + '_J' + p.jornada + '.png'; a.click();
+        URL.revokeObjectURL(url);
+      }
+    });
+  } catch (e) {
+    if (document.body.contains(tarjeta)) document.body.removeChild(tarjeta);
+    showToast('Error al compartir');
+  }
 }
 
 document.getElementById('desglose-close')?.addEventListener('click', () => document.getElementById('modal-desglose').classList.remove('open'));
@@ -759,6 +860,8 @@ async function mostrarPartido(localAbrev, visitanteAbrev, localNombre, visitante
       window._partidoData = {
         localAbrev, visitanteAbrev, localNombre, visitanteNombre,
         jornada, marcador,
+        resultadoLocal: partidoDB?.finalizado ? partidoDB.resultado_local : null,
+        resultadoVisitante: partidoDB?.finalizado ? partidoDB.resultado_visitante : null,
         localJugadores, visitanteJugadores, tl, tv,
         escudoLocal: localJugadores[0]?.escudo_url || null,
         escudoVisitante: visitanteJugadores[0]?.escudo_url || null
